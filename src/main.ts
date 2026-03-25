@@ -1,34 +1,42 @@
-import { Editor, FileSystemAdapter, Notice, Plugin, SuggestModal } from 'obsidian';
+import { Editor, FileSystemAdapter, MarkdownFileInfo, MarkdownView, Notice, Plugin, SuggestModal } from 'obsidian';
+import { Compartment } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { LLMPromptSettings, DEFAULT_SETTINGS, Selection } from './types';
 import { formatPrompt } from './prompt-formatter';
 import { savePrompt, getHistory } from './redis-client';
+import { showQuestionBar } from './question-input-bar';
 import { QuestionModal } from './question-modal';
 import { HistoryModal } from './history-modal';
 import { LLMPromptSettingTab } from './settings';
 
 export default class LLMPromptPlugin extends Plugin {
     settings: LLMPromptSettings = DEFAULT_SETTINGS;
+    private questionBarCompartment = new Compartment();
 
     async onload() {
         await this.loadSettings();
         this.addSettingTab(new LLMPromptSettingTab(this.app, this));
+        this.registerEditorExtension(this.questionBarCompartment.of([]));
 
         this.addCommand({
             id: 'generate-llm-prompt',
             name: 'Generate LLM Prompt',
-            editorCallback: (editor: Editor) => this.generatePrompt(editor),
+            editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) =>
+                this.generatePrompt(editor, ctx),
         });
 
         this.addCommand({
             id: 'llm-prompt-history',
             name: 'LLM Prompt History',
-            editorCallback: (editor: Editor) => this.promptHistory(editor),
+            editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) =>
+                this.promptHistory(editor, ctx),
         });
 
         this.addCommand({
             id: 'llm-prompt-recall',
             name: 'LLM Prompt Recall',
-            editorCallback: (editor: Editor) => this.promptRecall(editor),
+            editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) =>
+                this.promptRecall(editor, ctx),
         });
     }
 
@@ -57,19 +65,37 @@ export default class LLMPromptPlugin extends Plugin {
             const head = sel.head;
             const from = anchor.line < head.line || (anchor.line === head.line && anchor.ch <= head.ch) ? anchor : head;
             const to = from === anchor ? head : anchor;
-            if (from.line === to.line && from.ch === to.ch) continue; // empty selection
+            if (from.line === to.line && from.ch === to.ch) continue;
             const text = editor.getRange(from, to);
             selections.push({ startLine: from.line + 1, text });
         }
         return selections;
     }
 
-    private async generatePrompt(editor: Editor, initialQuestion = '') {
+    private getEditorView(ctx: MarkdownView | MarkdownFileInfo): EditorView | null {
+        if (ctx instanceof MarkdownView) {
+            const cm = (ctx.editor as any)?.cm;
+            if (cm instanceof EditorView) return cm;
+        }
+        return null;
+    }
+
+    private async generatePrompt(
+        editor: Editor,
+        ctx: MarkdownView | MarkdownFileInfo,
+        initialQuestion = '',
+    ) {
         const filePath = this.getAbsoluteFilePath();
         const selections = this.captureSelections(editor);
 
-        const modal = new QuestionModal(this.app, initialQuestion);
-        const question = await modal.open();
+        const cmView = this.getEditorView(ctx);
+        let question: string | null;
+        if (cmView) {
+            question = await showQuestionBar(cmView, this.questionBarCompartment, initialQuestion);
+        } else {
+            const modal = new QuestionModal(this.app, initialQuestion);
+            question = await modal.open();
+        }
         if (!question) return;
 
         const prompt = formatPrompt(filePath, selections, question);
@@ -80,7 +106,7 @@ export default class LLMPromptPlugin extends Plugin {
         savePrompt(question, filePath, this.settings);
     }
 
-    private async promptHistory(editor: Editor) {
+    private async promptHistory(editor: Editor, ctx: MarkdownView | MarkdownFileInfo) {
         const filePath = this.getAbsoluteFilePath();
         const entries = await getHistory(this.settings);
         if (entries.length === 0) {
@@ -88,7 +114,6 @@ export default class LLMPromptPlugin extends Plugin {
             return;
         }
 
-        // Scope picker: all or current file
         const scopeChoices = ['All prompts', 'Prompts for this file'];
         const scopeIndex = await new Promise<number>((resolve) => {
             class ScopePicker extends SuggestModal<string> {
@@ -109,11 +134,11 @@ export default class LLMPromptPlugin extends Plugin {
         }
 
         new HistoryModal(this.app, filtered, (entry) => {
-            this.generatePrompt(editor, entry.question);
+            this.generatePrompt(editor, ctx, entry.question);
         }).open();
     }
 
-    private async promptRecall(editor: Editor) {
+    private async promptRecall(editor: Editor, ctx: MarkdownView | MarkdownFileInfo) {
         const entries = await getHistory(this.settings);
         if (entries.length === 0) {
             new Notice('No prompt history found.');
@@ -121,7 +146,7 @@ export default class LLMPromptPlugin extends Plugin {
         }
 
         new HistoryModal(this.app, entries, (entry) => {
-            this.generatePrompt(editor, entry.question);
+            this.generatePrompt(editor, ctx, entry.question);
         }).open();
     }
 }

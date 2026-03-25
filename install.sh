@@ -27,6 +27,7 @@ echo "==> Installing to $PLUGIN_DIR"
 mkdir -p "$PLUGIN_DIR"
 cp main.js       "$PLUGIN_DIR/"
 cp manifest.json "$PLUGIN_DIR/"
+cp styles.css    "$PLUGIN_DIR/"
 
 JS_SIZE=$(du -h "$PLUGIN_DIR/main.js" | cut -f1)
 
@@ -34,5 +35,6 @@ echo ""
 echo "==> Installed successfully!"
 echo "    main.js        $JS_SIZE"
 echo "    manifest.json"
+echo "    styles.css"
 echo ""
 echo "    Restart Obsidian and enable LLM Prompt Helper in Community Plugins."

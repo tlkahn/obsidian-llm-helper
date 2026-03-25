@@ -1,0 +1,9 @@
+{
+    "id": "obsidian-llm-helper",
+    "name": "LLM Prompt Helper",
+    "version": "1.0.0",
+    "minAppVersion": "0.15.0",
+    "description": "Generate formatted LLM prompts from selections with shared Redis history",
+    "author": "toeinriver",
+    "isDesktopOnly": true
+}

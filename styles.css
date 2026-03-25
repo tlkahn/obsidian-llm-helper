@@ -1,6 +1,6 @@
 .llm-question-bar {
     display: flex;
-    align-items: flex-start;
+    align-items: stretch;
     gap: 8px;
     padding: 8px 12px;
     border-top: 1px solid var(--background-modifier-border);
@@ -9,9 +9,7 @@
 
 .llm-question-bar-input {
     flex: 1;
-    resize: vertical;
-    min-height: 2.5em;
-    max-height: 8em;
+    resize: none;
     padding: 6px 8px;
     border: 1px solid var(--background-modifier-border);
     border-radius: 4px;

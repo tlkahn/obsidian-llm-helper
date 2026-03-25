@@ -91,7 +91,7 @@ export default class LLMPromptPlugin extends Plugin {
         const cmView = this.getEditorView(ctx);
         let question: string | null;
         if (cmView) {
-            question = await showQuestionBar(cmView, this.questionBarCompartment, initialQuestion);
+            question = await showQuestionBar(this.app, cmView, this.questionBarCompartment, initialQuestion);
         } else {
             const modal = new QuestionModal(this.app, initialQuestion);
             question = await modal.open();

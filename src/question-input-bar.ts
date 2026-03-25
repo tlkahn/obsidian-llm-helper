@@ -1,15 +1,19 @@
+import { App, Scope } from 'obsidian';
 import { Compartment } from '@codemirror/state';
 import { showPanel, EditorView, Panel } from '@codemirror/view';
 
 export function showQuestionBar(
+    app: App,
     view: EditorView,
     compartment: Compartment,
     initialText = '',
 ): Promise<string | null> {
     return new Promise<string | null>((resolve) => {
         let resolved = false;
+        let textareaRef: HTMLTextAreaElement | null = null;
+        const scope = new Scope();
 
-        function closePanel(result: string | null) {
+        function close(result: string | null) {
             if (resolved) return;
             resolved = true;
             view.dispatch({ effects: compartment.reconfigure([]) });
@@ -17,22 +21,40 @@ export function showQuestionBar(
             view.focus();
         }
 
+        scope.register(['Mod'], 'Enter', () => {
+            if (textareaRef) {
+                const trimmed = textareaRef.value.trim();
+                if (trimmed) close(trimmed);
+            }
+            return false;
+        });
+
+        scope.register([], 'Escape', () => {
+            close(null);
+            return false;
+        });
+
         function panelConstructor(): Panel {
-            const dom = buildPanelDOM(initialText, closePanel);
+            const dom = buildPanelDOM(initialText, close);
             return {
                 dom,
                 top: false,
                 mount() {
-                    const textarea = dom.querySelector('textarea');
-                    if (textarea) {
-                        textarea.focus();
+                    app.keymap.pushScope(scope);
+                    textareaRef = dom.querySelector('textarea');
+                    if (textareaRef) {
+                        textareaRef.focus();
                         if (initialText) {
-                            textarea.selectionStart = textarea.selectionEnd = textarea.value.length;
+                            textareaRef.selectionStart = textareaRef.selectionEnd = textareaRef.value.length;
                         }
                     }
                 },
                 destroy() {
-                    closePanel(null);
+                    app.keymap.popScope(scope);
+                    if (!resolved) {
+                        resolved = true;
+                        resolve(null);
+                    }
                 },
             };
         }
@@ -45,7 +67,7 @@ export function showQuestionBar(
 
 function buildPanelDOM(
     initialText: string,
-    closePanel: (result: string | null) => void,
+    close: (result: string | null) => void,
 ): HTMLElement {
     const container = document.createElement('div');
     container.className = 'llm-question-bar';
@@ -56,42 +78,27 @@ function buildPanelDOM(
     textarea.value = initialText;
     textarea.rows = 2;
 
-    textarea.addEventListener('keydown', (e: KeyboardEvent) => {
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            e.stopPropagation();
-            submit();
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            closePanel(null);
-        }
-    });
-
     const buttonRow = document.createElement('div');
     buttonRow.className = 'llm-question-bar-buttons';
 
     const submitBtn = document.createElement('button');
     submitBtn.className = 'llm-question-bar-submit';
     submitBtn.textContent = 'Submit';
-    submitBtn.addEventListener('click', () => submit());
+    submitBtn.addEventListener('click', () => {
+        const trimmed = textarea.value.trim();
+        if (trimmed) close(trimmed);
+    });
 
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'llm-question-bar-cancel';
     cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', () => closePanel(null));
+    cancelBtn.addEventListener('click', () => close(null));
 
     buttonRow.appendChild(cancelBtn);
     buttonRow.appendChild(submitBtn);
 
     container.appendChild(textarea);
     container.appendChild(buttonRow);
-
-    function submit() {
-        const trimmed = textarea.value.trim();
-        if (!trimmed) return;
-        closePanel(trimmed);
-    }
 
     return container;
 }

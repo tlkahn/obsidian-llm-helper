@@ -8,6 +8,7 @@ import { showQuestionBar } from './question-input-bar';
 import { QuestionModal } from './question-modal';
 import { HistoryModal } from './history-modal';
 import { LLMPromptSettingTab } from './settings';
+import { findSubtreeRange } from './subtree';
 
 export default class LLMPromptPlugin extends Plugin {
     settings: LLMPromptSettings = DEFAULT_SETTINGS;
@@ -37,6 +38,12 @@ export default class LLMPromptPlugin extends Plugin {
             name: 'LLM Prompt Recall',
             editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) =>
                 this.promptRecall(editor, ctx),
+        });
+
+        this.addCommand({
+            id: 'mark-subtree',
+            name: 'Mark Subtree',
+            editorCallback: (editor: Editor) => this.markSubtree(editor),
         });
     }
 
@@ -136,6 +143,25 @@ export default class LLMPromptPlugin extends Plugin {
         new HistoryModal(this.app, filtered, (entry) => {
             this.generatePrompt(editor, ctx, entry.question);
         }).open();
+    }
+
+    private markSubtree(editor: Editor) {
+        const file = this.app.workspace.getActiveFile();
+        if (!file) return;
+
+        const cache = this.app.metadataCache.getFileCache(file);
+        const headings = (cache?.headings ?? []).map(h => ({
+            level: h.level,
+            line: h.position.start.line,
+        }));
+
+        const range = findSubtreeRange(headings, editor.getCursor().line, editor.lastLine());
+        if (!range) return;
+
+        editor.setSelection(
+            { line: range.startLine, ch: 0 },
+            { line: range.endLine, ch: editor.getLine(range.endLine).length },
+        );
     }
 
     private async promptRecall(editor: Editor, ctx: MarkdownView | MarkdownFileInfo) {
